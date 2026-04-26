@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HELPER FINAL PRO</title>
+
+<style>
+:root{
+--win:#00ff41;
+--loss:#ff003c;
+--bg:#050505;
+}
+body{background:var(--bg);color:#fff;font-family:sans-serif;margin:0}
+.box{max-width:400px;margin:auto;padding:20px;text-align:center}
+.pred{font-size:45px;font-weight:bold}
+.win{color:var(--win);font-weight:bold}
+.loss{color:var(--loss);font-weight:bold}
+table{width:100%;margin-top:10px;border-collapse:collapse}
+td,th{text-align:center;padding:6px;border:1px solid #333}
+</style>
+</head>
+
+<body>
+
+<div class="box">
+<div id="pid">PERIOD: ---</div>
+<div class="pred" id="pres">WAIT...</div>
+<div id="opp">---</div>
+
+<table>
+<thead>
+<tr><th>PRD</th><th>PRED</th><th>NUM</th><th>RESULT</th></tr>
+</thead>
+<tbody id="log"></tbody>
+</table>
+</div>
+
+<script>
+const BIG=[5,6,7,8,9];
+const SMALL=[0,1,2,3,4];
+
+let lockPred=null;
+let lockOpp=null;
+
+let lastPeriod=null;
+let predictedPeriod=null;
+
+// 🔥 anti-repeat system
+let lastPred=null;
+let repeatCount=0;
+
+// ✅ balanced trend function
+function trend(list){
+
+let big=0, small=0;
+
+list.forEach(x=>{
+let n=parseInt(x.number);
+if(n>=5) big++;
+else small++;
+});
+
+let result;
+
+// decision
+if(big > small) result="BIG";
+else if(small > big) result="SMALL";
+else result = Math.random()>0.5 ? "BIG" : "SMALL";
+
+// 🔥 anti repeat
+if(result === lastPred){
+repeatCount++;
+if(repeatCount >= 3){
+result = result==="BIG" ? "SMALL" : "BIG";
+repeatCount = 0;
+}
+}else{
+repeatCount = 0;
+}
+
+lastPred = result;
+return result;
+}
+
+// opposite number
+function getOpp(pred){
+return pred==="BIG"
+? SMALL[Math.floor(Math.random()*SMALL.length)]
+: BIG[Math.floor(Math.random()*BIG.length)];
+}
+
+async function run(){
+setInterval(async()=>{
+try{
+
+let res=await fetch("https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json");
+let data=await res.json();
+let latest=data.data.list[0];
+
+let currentPeriod = latest.issueNumber;
+
+// 🧠 only new period
+if(lastPeriod !== currentPeriod){
+
+let num=parseInt(latest.number);
+let actual=num>=5?"BIG":"SMALL";
+
+// ✅ show result (previous prediction)
+if(predictedPeriod === currentPeriod){
+
+let win = (lockPred===actual || num===lockOpp);
+
+let resultText = win ? "WIN 🟢" : "LOSS 🔴";
+let resultClass = win ? "win" : "loss";
+
+document.getElementById("log").innerHTML =
+`<tr>
+<td>${currentPeriod.slice(-3)}</td>
+<td>${lockPred} (${lockOpp})</td>
+<td>${num}</td>
+<td class="${resultClass}">${resultText}</td>
+</tr>` + document.getElementById("log").innerHTML;
+
+}
+
+// 🔮 next prediction
+lockPred = trend(data.data.list.slice(0,10));
+lockOpp = getOpp(lockPred);
+
+predictedPeriod = (BigInt(currentPeriod)+1n).toString();
+lastPeriod = currentPeriod;
+}
+
+// UI update
+document.getElementById("pid").innerText="PERIOD: "+predictedPeriod;
+document.getElementById("pres").innerText=lockPred;
+document.getElementById("opp").innerText="OPPOSITE: "+lockOpp;
+
+}catch(e){
+console.log(e);
+}
+},3000);
+}
+
+run();
+</script>
+
+</body>
+</html>
